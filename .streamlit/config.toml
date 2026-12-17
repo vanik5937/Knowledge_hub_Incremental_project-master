@@ -1,0 +1,8 @@
+[theme]
+base = "dark"
+primaryColor = "#60A5FA"
+backgroundColor = "#0B1120"
+secondaryBackgroundColor = "#151E2E"
+textColor = "#E5E7EB"
+# Original Streamlit font: font = "sans-serif"
+font = '"Segoe UI", system-ui, sans-serif'
