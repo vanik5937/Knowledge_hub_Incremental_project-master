@@ -50,14 +50,14 @@ FastAPI Backend (port 8000)
 
 2. Start the **FastAPI backend** (from `KnowledgeHub/`):
    ```powershell
-   .\.venv\Scripts\python.exe -m uvicorn src.backend.app:app --reload --port 8000
+   python -m uvicorn src.backend.app:app --reload --port 8000
    ```
    - Health check: `http://127.0.0.1:8000/health`
    - Swagger docs: `http://127.0.0.1:8000/docs`
 
 3. Start the **Streamlit frontend** (in a second terminal from `KnowledgeHub/`):
    ```powershell
-   .\.venv\Scripts\python.exe -m streamlit run src/frontend/app.py --server.port 8501
+   python -m streamlit run src/frontend/app.py --server.port 8501
    ```
 
 ## Known Limitations
