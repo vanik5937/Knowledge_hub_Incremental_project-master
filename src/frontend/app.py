@@ -1,4 +1,4 @@
-"""KnowledgeHub Motor Claims Management — Streamlit UI (FastAPI client)."""
+"""AutoClaim AI — Streamlit UI (FastAPI client)."""
 
 import os
 from base64 import b64encode
@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 import requests
 import streamlit as st
+import pandas as pd
 
 API_BASE_URL = os.getenv("KNOWLEDGEHUB_API_URL", "http://127.0.0.1:8000").rstrip("/")
 REQUEST_TIMEOUT = (5, 60)
@@ -83,6 +84,55 @@ def show_status(status):
     st.badge(status.replace("_", " ").title(), color=STATUS_COLORS.get(status, "gray"))
 
 
+REPORT_STATUS_CELL_STYLES = {
+    "approved": {
+        "color": "#86efac",
+        "background-color": "rgba(34, 197, 94, 0.16)",
+        "border": "1px solid rgba(74, 222, 128, 0.32)",
+    },
+    "rejected": {
+        "color": "#fca5a5",
+        "background-color": "rgba(239, 68, 68, 0.16)",
+        "border": "1px solid rgba(248, 113, 113, 0.32)",
+    },
+    "under_review": {
+        "color": "#93c5fd",
+        "background-color": "rgba(59, 130, 246, 0.16)",
+        "border": "1px solid rgba(96, 165, 250, 0.32)",
+    },
+    "submitted_for_review": {
+        "color": "#93c5fd",
+        "background-color": "rgba(59, 130, 246, 0.16)",
+        "border": "1px solid rgba(96, 165, 250, 0.32)",
+    },
+    "changes_requested": {
+        "color": "#fcd34d",
+        "background-color": "rgba(245, 158, 11, 0.16)",
+        "border": "1px solid rgba(251, 191, 36, 0.32)",
+    },
+    "registered": {
+        "color": "#cbd5e1",
+        "background-color": "rgba(148, 163, 184, 0.16)",
+        "border": "1px solid rgba(148, 163, 184, 0.3)",
+    },
+}
+
+
+def style_report_status_cell(status):
+    """Return compact pill styling for a report status table cell."""
+    style = REPORT_STATUS_CELL_STYLES.get(str(status), REPORT_STATUS_CELL_STYLES["registered"])
+    style = {
+        **style,
+        "border-radius": "999px",
+        "font-size": "0.78rem",
+        "font-weight": "600",
+        "padding": "0.22rem 0.62rem",
+        "text-align": "center",
+        "white-space": "nowrap",
+    }
+    return "; ".join(f"{property_name}: {value}" for property_name, value in style.items())
+
+
 def check_backend_health():
     res = api_request("GET", "/health")
     if not res["ok"]:
@@ -111,7 +161,7 @@ def render_customer_tab():
             messages = (hist_res["data"] or {}).get("messages", [])
 
         if not messages:
-            st.caption("Ask a general policy question (for example, `What does comprehensive motor insurance cover?`).")
+            st.caption("Ask a general policy question (for example, `What documents are required to file a motor insurance claim?`).")
         for msg in messages:
             role = "user" if msg.get("role") == "user" else "assistant"
             with st.chat_message(role):
@@ -196,14 +246,25 @@ def render_officer_tab(token=None):
 
         if draft and draft.get("claim_id") == selected_id:
             st.divider()
-            show_status(draft.get("report_status", "draft"))
+            status = draft.get("report_status", "draft")
+            status_col, stage_col = st.columns([1, 4], vertical_alignment="center")
+            with status_col:
+                st.badge(status.replace("_", " ").title(), color=STATUS_COLORS.get(status, "gray"))
             if draft.get("workflow_status"):
-                st.caption(f"Workflow stage: `{draft['workflow_status']}` | Thread: `{draft.get('thread_id') or 'N/A'}`")
+                stage_col.caption(f"Workflow stage: `{draft['workflow_status']}`")
             m1, m2, m3, m4 = st.columns(4)
-            m1.metric("Version", f"v{draft.get('report_version', 1)}")
-            m2.metric("Coverage", draft.get("coverage_status", "unknown"))
-            m3.metric("Estimate (INR)", f"{draft.get('estimated_repair_inr', 0):,.2f}")
-            m4.metric("Policy", draft.get("policy_number") or "N/A")
+            detail_fields = (
+                (m1, "Version", f"v{draft.get('report_version', 1)}"),
+                (m2, "Coverage", draft.get("coverage_status", "unknown")),
+                (m3, "Estimate (INR)", f"{draft.get('estimated_repair_inr', 0):,.2f}"),
+                (m4, "Policy", draft.get("policy_number") or "N/A"),
+            )
+            for column, label, value in detail_fields:
+                with column:
+                    st.html(
+                        f'<div class="claim-detail-label">{label}</div>'
+                        f'<div class="claim-detail-value">{value}</div>'
+                    )
 
             with st.expander("Supporting evidence & policy citations"):
                 st.write("**Evidence present:**", ", ".join(draft.get("evidence_present") or []) or "None")
@@ -262,21 +323,20 @@ def render_reviewer_tab(token=None):
         if not reports:
             st.info("No reports have been submitted for review yet.", icon=":material/inbox:")
         else:
-            st.dataframe(
-                [
-                    {
-                        "Report ID": r["report_id"],
-                        "Version": f"v{r.get('report_version', 1)}",
-                        "Claim ID": r["claim_id"],
-                        "Coverage": r["coverage_status"],
-                        "Estimate (INR)": r["estimated_repair_inr"],
-                        "Status": r.get("report_status", "unknown"),
-                    }
-                    for r in reports
-                ],
-                hide_index=True,
-                width="stretch",
-            )
+            report_rows = [
+                {
+                    "Report ID": r["report_id"],
+                    "Version": f"v{r.get('report_version', 1)}",
+                    "Claim ID": r["claim_id"],
+                    "Coverage": r["coverage_status"],
+                    "Estimate (INR)": r["estimated_repair_inr"],
+                    "Status": r.get("report_status", "unknown"),
+                }
+                for r in reports
+            ]
+            report_table = pd.DataFrame(report_rows)
+            styled_report_table = report_table.style.map(style_report_status_cell, subset=["Status"])
+            st.dataframe(styled_report_table, hide_index=True, width="stretch")
             selected_id = st.selectbox("Select report to review", [r["report_id"] for r in reports])
             rpt = next((r for r in reports if r["report_id"] == selected_id), None)
             if rpt:
@@ -348,14 +408,18 @@ def render_reviewer_tab(token=None):
         else:
             audit = (audit_res["data"] or {}).get("audit", [])
             if audit:
-                st.dataframe(audit, hide_index=True, width="stretch")
+                audit_display = [
+                    {column: value for column, value in entry.items() if column != "is_demo"}
+                    for entry in audit
+                ]
+                st.dataframe(audit_display, hide_index=True, width="stretch")
             else:
                 st.caption("No audit trail entries recorded yet.")
 
 
 def main():
     st.set_page_config(
-        page_title="KnowledgeHub | Motor Claims Management",
+        page_title="AutoClaim AI – Automated motor claim processing",
         layout="wide",
         initial_sidebar_state="collapsed",
     )
@@ -421,8 +485,23 @@ def main():
                 text-wrap: balance;
                 color: #a9b9cf;
             }
+            .claim-detail-label {
+                color: #aab4c3;
+                font-size: 0.78rem;
+                font-weight: 500;
+                letter-spacing: 0.01em;
+                line-height: 1.35;
+                margin-bottom: 0.28rem;
+            }
+            .claim-detail-value {
+                color: #e5e7eb;
+                font-size: clamp(1rem, 0.9rem + 0.35vw, 1.28rem);
+                font-weight: 600;
+                line-height: 1.25;
+                overflow-wrap: anywhere;
+            }
         </style>
-        <div class="kh-header"><h1>KnowledgeHub</h1><p>Northstar Assurance | Intelligent Motor Claims Management</p></div>
+        <div class="kh-header"><h1>AutoClaim AI</h1><p>Automated motor claim processing</p></div>
         """.replace("__INTER__", b64encode(font_path.read_bytes()).decode("ascii"))
     )
 

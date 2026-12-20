@@ -42,9 +42,9 @@ def create_app(
             yield
 
     application = FastAPI(
-        title="KnowledgeHub Motor Claims API",
+        title="AutoClaim AI – Automated motor claim processing API",
         version="1.0.0",
-        description="FastAPI backend for KnowledgeHub Motor Claims Management.",
+        description="FastAPI backend for AutoClaim AI automated motor claim processing.",
         lifespan=lifespan,
     )
 

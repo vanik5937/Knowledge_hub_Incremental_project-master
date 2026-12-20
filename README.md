@@ -1,6 +1,6 @@
-# KnowledgeHub — Motor Claims Management
+# AutoClaim AI – Automated motor claim processing
 
-KnowledgeHub is an AI-assisted Motor Claims Management system built with a **Streamlit** frontend, a **FastAPI** backend, **LangGraph** multi-agent orchestration, **ChromaDB** RAG retrieval, and **SQLite** persistence.
+AutoClaim AI is an AI-assisted motor claim processing system built with a **Streamlit** frontend, a **FastAPI** backend, **LangGraph** multi-agent orchestration, **ChromaDB** RAG retrieval, and **SQLite** persistence.
 
 ## Architecture
 

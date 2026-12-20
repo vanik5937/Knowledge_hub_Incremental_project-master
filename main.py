@@ -1,4 +1,4 @@
-"""Terminal entry point for KnowledgeHub with SQLite checkpointing and streaming."""
+"""Terminal entry point for AutoClaim AI with SQLite checkpointing and streaming."""
 
 from contextlib import contextmanager
 from pathlib import Path
@@ -96,7 +96,7 @@ def main():
         print(f"Configuration error: {exc}")
         return
 
-    print("=== KnowledgeHub Motor Claims Assistant ===")
+    print("=== AutoClaim AI – Automated motor claim processing ===")
     role_input = input("Role (customer / claim_officer) [customer]: ").strip().lower() or "customer"
     if role_input not in {"customer", "claim_officer"}:
         role_input = "customer"
