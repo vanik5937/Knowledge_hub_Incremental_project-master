@@ -9,7 +9,7 @@ from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 
 from src.agents.claim_specialist import RecordAccessDenied
-from src.backend.deps import get_backend_state, get_current_user, require_roles
+from src.backend.deps import get_backend_state, get_current_user, get_staff_context
 from src.backend.schemas import ChatRequest, ChatResponse, PreferenceRequest, ResumeReviewRequest, UserInfo
 from src.config import settings
 from src.database import get_connection
@@ -189,7 +189,7 @@ def chat_history(
 def resume_review(
     thread_id: str,
     payload: ResumeReviewRequest,
-    current_user: UserInfo = Depends(require_roles("claim_officer", "reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     config = {"configurable": {"thread_id": thread_id}}
