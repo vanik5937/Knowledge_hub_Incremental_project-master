@@ -8,7 +8,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from main import get_sqlite_checkpointer
 from src.backend.routers import auth, chat, claims, reports
 from src.config import settings
-from src.database import ensure_default_staff
 from src.memory import create_memory_store
 from src.workflows import build_graph, build_report_workflow
 
@@ -24,7 +23,6 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        ensure_default_staff(db_path=claims_db_path)
         application.state.db_path = claims_db_path
         application.state.store = store or create_memory_store()
 

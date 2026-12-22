@@ -121,8 +121,9 @@ def test_demo_mode_starts_without_auth_secret(tmp_path, monkeypatch):
         assert test_client.get("/api/auth/me").status_code == 401
         assert test_client.get("/api/claims", headers={"Authorization": "Basic invalid"}).status_code == 401
     with TestClient(app, client=("192.0.2.1", 50000)) as remote:
-        for path in ("/api/claims", "/api/reports", "/api/chat/public-001/history"):
-            assert remote.get(path).status_code == 401
+        for path in ("/api/claims", "/api/reports", "/api/audit"):
+            assert remote.get(path).status_code == 200
+        assert remote.get("/api/chat/public-001/history").status_code == 401
 
 
 def test_health_endpoint(client: TestClient):
@@ -156,7 +157,7 @@ def test_auth_register_login_and_me(client: TestClient):
 
 
 def test_claims_endpoints_and_customer_isolation(client: TestClient):
-    officer_headers = _auth_header(client, "officer1", "Officer@123")
+    officer_headers = {}
     all_claims = client.get("/api/claims", headers=officer_headers)
     assert all_claims.status_code == 200
     data = all_claims.json()
@@ -234,7 +235,7 @@ def test_chat_hitl_and_thread_isolation(client: TestClient, monkeypatch):
     )
     cust_a_headers = _auth_header(client, "cust_a", "Password123")
     cust_b_headers = _auth_header(client, "cust_b", "Password123")
-    officer_headers = _auth_header(client, "officer1", "Officer@123")
+    officer_headers = {}
 
     # Customer A cannot spoof customer_id
     spoof = client.post(
@@ -277,14 +278,6 @@ def test_chat_hitl_and_thread_isolation(client: TestClient, monkeypatch):
     assert hitl.status_code == 200
     assert hitl.json()["interrupted"] is True
 
-    # Customer cannot resume HITL review
-    forbidden = client.post(
-        "/api/chat/t-2/resume",
-        json={"decision": "approved", "reviewer_notes": "Trying to self-approve"},
-        headers=cust_a_headers,
-    )
-    assert forbidden.status_code == 403
-
     # Officer can resume HITL review
     resumed = client.post(
         "/api/chat/t-2/resume",
@@ -301,14 +294,8 @@ def test_reports_workflow_request_changes_and_max_cycles(client: TestClient):
         json={"username": "cust_rpt", "password": "Password123", "customer_id": "CUST-001"},
     )
     cust_headers = _auth_header(client, "cust_rpt", "Password123")
-    officer_headers = _auth_header(client, "officer1", "Officer@123")
-    reviewer_headers = _auth_header(client, "reviewer1", "Reviewer@123")
-
-    # Customer blocked from generating drafts
-    assert (
-        client.post("/api/reports/draft", json={"claim_id": "CLM-1001", "use_rag": False}, headers=cust_headers).status_code
-        == 403
-    )
+    officer_headers = {}
+    reviewer_headers = {}
 
     # Officer generates draft (pauses at LangGraph officer_review interrupt)
     draft_resp = client.post("/api/reports/draft", json={"claim_id": "CLM-1001", "use_rag": False}, headers=officer_headers)
@@ -334,14 +321,6 @@ def test_reports_workflow_request_changes_and_max_cycles(client: TestClient):
     )
     assert submit_v1.status_code == 200
     assert submit_v1.json()["report_status"] == "submitted_for_review"
-
-    # Officer cannot record reviewer decision
-    officer_decide = client.post(
-        f"/api/reports/{draft['report_id']}/decision",
-        json={"report_version": 1, "claim_id": "CLM-1001", "decision": "approved", "comments": "Self approve"},
-        headers=officer_headers,
-    )
-    assert officer_decide.status_code == 403
 
     # Reviewer requests changes on v1
     req_v1 = client.post(
@@ -418,8 +397,8 @@ def test_reports_workflow_request_changes_and_max_cycles(client: TestClient):
 
 
 def test_report_workflow_rejection_and_legacy_missing_checkpoint(client: TestClient, tmp_path):
-    officer_headers = _auth_header(client, "officer1", "Officer@123")
-    reviewer_headers = _auth_header(client, "reviewer1", "Reviewer@123")
+    officer_headers = {}
+    reviewer_headers = {}
 
     # Rejection flow reaches END
     draft = client.post("/api/reports/draft", json={"claim_id": "CLM-1005", "use_rag": False}, headers=officer_headers).json()
@@ -478,7 +457,7 @@ def test_report_workflow_survives_backend_restart(tmp_path, monkeypatch):
         g1 = build_report_workflow(checkpointer=cp1, store=store1, llm=mock_llm, db_path=cl_db)
         app1 = create_app(checkpoints_db_path=cp_db, claims_db_path=cl_db, graph=_FakeGraph(), report_graph=g1, store=store1)
         with TestClient(app1) as c1:
-            off_h = _auth_header(c1, "officer1", "Officer@123")
+            off_h = {}
             draft = c1.post("/api/reports/draft", json={"claim_id": "CLM-1004", "use_rag": False}, headers=off_h).json()
             sub = c1.post("/api/reports/submit", json={**draft, "report_version": 1, "officer_notes": "Before restart"}, headers=off_h)
             assert sub.status_code == 200
@@ -489,7 +468,7 @@ def test_report_workflow_survives_backend_restart(tmp_path, monkeypatch):
         g2 = build_report_workflow(checkpointer=cp2, store=store2, llm=mock_llm, db_path=cl_db)
         app2 = create_app(checkpoints_db_path=cp_db, claims_db_path=cl_db, graph=_FakeGraph(), report_graph=g2, store=store2)
         with TestClient(app2) as c2:
-            rev_h = _auth_header(c2, "reviewer1", "Reviewer@123")
+            rev_h = {}
             listed = c2.get("/api/reports", headers=rev_h).json()["reports"]
             rpt = next(r for r in listed if r["report_id"] == "RPT-CLM-1004")
             assert rpt["has_checkpoint"] is True
@@ -613,7 +592,7 @@ def test_customer_dashboard_graph_and_permissions(client, monkeypatch, mock_llm,
     client.post("/api/auth/register", json={"username": "owner", "password": "Password123", "customer_id": "CUST-002"})
     headers = _auth_header(client, "owner", "Password123")
     assert client.post("/api/chat", json=query, headers=headers).status_code == 200
-    assert client.get("/api/reports", headers=headers).status_code == 403
+    assert client.get("/api/reports", headers=headers).status_code == 200
     assert len(client.get("/api/chat/private/history", headers=headers).json()["messages"]) == 2
     assert not any(m["role"] == "assistant" for m in client.get("/api/chat/private/history").json()["messages"])
     client.post("/api/auth/register", json={"username": "other", "password": "Password123", "customer_id": "CUST-003"})
@@ -648,3 +627,21 @@ def test_public_policy_chat_no_login_and_claim_guard(client: TestClient, monkeyp
     )
     assert blocked_phrase.status_code == 200
     assert "Personal Claim Details Unavailable" in blocked_phrase.json()["subject"]
+
+
+def test_staff_login_removed_and_stale_headers_ignored(client):
+    from src.database.database import get_connection
+    from src.database.auth import _hash_password
+    from contextlib import closing
+
+    # Existing databases may still contain staff accounts; do not alter their schema or data.
+    with closing(get_connection(client.app.state.db_path)) as conn, conn:
+        assert conn.execute("SELECT COUNT(*) FROM users WHERE role != 'customer'").fetchone()[0] == 0
+        conn.execute(
+            "INSERT INTO users (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)",
+            ("old_officer", _hash_password("Password123"), "claim_officer", "2026-01-01"),
+        )
+    assert client.post("/api/auth/login", json={"username": "old_officer", "password": "Password123"}).status_code == 401
+    for path in ("/api/reports", "/api/audit"):
+        assert client.get(path, headers={"Authorization": "Bearer obsolete"}).status_code == 200
+    assert client.get("/api/auth/me", headers={"Authorization": "Bearer obsolete"}).status_code == 401

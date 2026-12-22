@@ -6,7 +6,6 @@ import hmac
 import json
 import os
 import time
-from typing import Callable
 
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -81,6 +80,8 @@ def get_current_user(
 ) -> UserInfo:
     if credentials:
         user = verify_access_token(credentials.credentials)
+        if user.role != "customer":
+            raise HTTPException(status_code=401, detail="Staff login is no longer supported.")
         if user.customer_id in {"DEMO", "ANON"}:
             raise HTTPException(status_code=403, detail="Reserved customer identity.")
         return user
@@ -90,22 +91,24 @@ def get_current_user(
         route = request.scope["route"].path
         if route in {"/api/chat", "/api/chat/{thread_id}/history"}:
             return UserInfo(username="demo_customer", role="customer", customer_id="DEMO")
-        if route.startswith(("/api/claims", "/api/reports", "/api/audit")):
-            role = "reviewer" if route.endswith("/decision") or route == "/api/audit" else "claim_officer"
-            return UserInfo(username=f"demo_{role}", role=role)
     raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
 
 
-def require_roles(*allowed_roles: str) -> Callable[[UserInfo], UserInfo]:
-    def _dependency(user: UserInfo = Depends(get_current_user)) -> UserInfo:
-        if user.role not in allowed_roles:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{user.role}' is not authorized for this action.",
-            )
-        return user
+def get_staff_context(request: Request) -> UserInfo:
+    """Supply the existing dashboard actor without login or token validation."""
+    route = request.scope["route"].path
+    role = "reviewer" if route.endswith("/decision") or route == "/api/audit" else "claim_officer"
+    return UserInfo(username=f"demo_{role}", role=role)
 
-    return _dependency
+
+def get_claims_user(request: Request) -> UserInfo:
+    """Keep authenticated customer filtering on the shared claims endpoints."""
+    if "authorization" in request.headers:
+        scheme, _, token = request.headers["authorization"].partition(" ")
+        if scheme.lower() != "bearer" or not token.strip():
+            raise HTTPException(status_code=401, detail="Authentication required.")
+        return get_current_user(request, HTTPAuthorizationCredentials(scheme=scheme, credentials=token))
+    return get_staff_context(request)
 
 
 def get_backend_state(request: Request) -> dict:

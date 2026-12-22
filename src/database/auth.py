@@ -22,23 +22,6 @@ def _verify_password(password, stored_hash):
     return hmac.compare_digest(_hash_password(password, salt), stored_hash)
 
 
-def ensure_default_staff(db_path=None):
-    """Seed demo staff accounts if missing so all 3 dashboards can be tested."""
-    defaults = [
-        ("officer1", "Officer@123", "claim_officer", None),
-        ("reviewer1", "Reviewer@123", "reviewer", None),
-    ]
-    now = datetime.now(timezone.utc).isoformat()
-    with closing(get_connection(db_path)) as conn, conn:
-        for uname, pwd, role, cid in defaults:
-            exists = conn.execute("SELECT 1 FROM users WHERE username = ?", (uname,)).fetchone()
-            if not exists:
-                conn.execute(
-                    "INSERT INTO users (username, password_hash, role, customer_id, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (uname, _hash_password(pwd), role, cid, now),
-                )
-
-
 def register_customer(username, password, customer_id="CUST-001", db_path=None):
     """Register a new customer account (never allows self-registration as officer/reviewer)."""
     uname = (username or "").strip().lower()
@@ -61,14 +44,13 @@ def register_customer(username, password, customer_id="CUST-001", db_path=None):
 
 def authenticate_user(username, password, db_path=None):
     """Verify username and password against SQLite users table."""
-    ensure_default_staff(db_path=db_path)
     uname = (username or "").strip().lower()
     with closing(get_connection(db_path)) as conn:
         row = conn.execute(
             "SELECT username, password_hash, role, customer_id FROM users WHERE username = ?",
             (uname,),
         ).fetchone()
-    if not row or not _verify_password(password or "", row["password_hash"]):
+    if not row or row["role"] != "customer" or not _verify_password(password or "", row["password_hash"]):
         return {"status": "error", "message": "Invalid username or password."}
     return {
         "status": "ok",

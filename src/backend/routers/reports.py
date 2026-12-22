@@ -5,7 +5,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from langgraph.types import Command
 
-from src.backend.deps import get_backend_state, require_roles
+from src.backend.deps import get_backend_state, get_staff_context
 from src.backend.schemas import (
     GenerateDraftRequest,
     ReviewerDecisionRequest,
@@ -60,7 +60,7 @@ def _inspect_workflow(report_graph, thread_id: str) -> dict:
 @router.post("/reports/draft")
 def create_draft_report(
     payload: GenerateDraftRequest,
-    current_user: UserInfo = Depends(require_roles("claim_officer", "reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     check = validate_claim_id(payload.claim_id)
@@ -133,7 +133,7 @@ def create_draft_report(
 @router.get("/reports/by-claim/{claim_id}")
 def get_report_by_claim(
     claim_id: str,
-    current_user: UserInfo = Depends(require_roles("claim_officer", "reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     check = validate_claim_id(claim_id)
@@ -168,7 +168,7 @@ def get_report_by_claim(
 @router.post("/reports/submit")
 def submit_report(
     payload: SubmitReportRequest,
-    current_user: UserInfo = Depends(require_roles("claim_officer", "reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     db_path = backend["db_path"]
@@ -250,7 +250,7 @@ def submit_report(
 @router.get("/reports")
 def get_reports(
     status_filter: str | None = Query(default=None, alias="status"),
-    current_user: UserInfo = Depends(require_roles("claim_officer", "reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     db_path = backend["db_path"]
@@ -280,7 +280,7 @@ def get_reports(
 def get_single_report(
     report_id: str,
     version: int | None = Query(default=None, ge=1),
-    current_user: UserInfo = Depends(require_roles("claim_officer", "reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     db_path = backend["db_path"]
@@ -308,7 +308,7 @@ def get_single_report(
 def decide_report(
     report_id: str,
     payload: ReviewerDecisionRequest,
-    current_user: UserInfo = Depends(require_roles("reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     db_path = backend["db_path"]
@@ -401,7 +401,7 @@ def decide_report(
 @router.get("/audit")
 def get_audit_trail(
     report_id: str | None = Query(default=None),
-    current_user: UserInfo = Depends(require_roles("claim_officer", "reviewer")),
+    current_user: UserInfo = Depends(get_staff_context),
     backend: dict = Depends(get_backend_state),
 ):
     entries = list_audit_trail(report_id=report_id, db_path=backend["db_path"])

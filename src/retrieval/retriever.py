@@ -2,7 +2,7 @@
 
 from src.config import settings
 from src.ingestion.indexer import COLLECTION_NAME
-from src.retrieval.dense import dense_search
+from src.retrieval.hybrid import hybrid_search
 
 
 def retrieve_documents(query, k=4, user_role="customer", persist_directory=None, embedding_function=None, collection_name=COLLECTION_NAME):
@@ -13,7 +13,7 @@ def retrieve_documents(query, k=4, user_role="customer", persist_directory=None,
 
     allowed_levels = settings.ALLOWED_ACCESS_LEVELS.get(user_role, ["shared"])
     try:
-        store, hits = dense_search(query, k=k, allowed_levels=allowed_levels, persist_directory=persist_directory, embedding_function=embedding_function, collection_name=collection_name)
+        store, hits = hybrid_search(query, k=k, allowed_levels=allowed_levels, persist_directory=persist_directory, embedding_function=embedding_function, collection_name=collection_name)
         if store is None:
             return {"status": "ok", "query": query, "user_role": user_role, "allowed_access_levels": allowed_levels, "results": [], "citations": [], "message": "Vector store is empty; run ingestion first."}
     except Exception as exc:

@@ -4,7 +4,7 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from src.backend.deps import get_backend_state, get_current_user
+from src.backend.deps import get_backend_state, get_claims_user
 from src.backend.schemas import UserInfo
 from src.config import settings
 from src.memory.report_store import list_reports
@@ -47,7 +47,7 @@ def _apply_latest_report_statuses(claims: list[dict], db_path=None) -> list[dict
 
 @router.get("")
 def list_claims(
-    current_user: UserInfo = Depends(get_current_user),
+    current_user: UserInfo = Depends(get_claims_user),
     backend: dict = Depends(get_backend_state),
 ):
     claims = _apply_latest_report_statuses(_load_claims(), db_path=backend["db_path"])
@@ -59,7 +59,7 @@ def list_claims(
 @router.get("/{claim_id}")
 def get_claim(
     claim_id: str,
-    current_user: UserInfo = Depends(get_current_user),
+    current_user: UserInfo = Depends(get_claims_user),
     backend: dict = Depends(get_backend_state),
 ):
     check = validate_claim_id(claim_id)
